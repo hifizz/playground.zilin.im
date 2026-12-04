@@ -45,6 +45,7 @@ import { FloatingMenuThumb } from "./thumbs/floating-menu";
 import { SquircleCornersThumb } from "./thumbs/squircle-corners";
 import { MetrixDashboardThumb } from "./thumbs/metrix-dashboard";
 import { HarnessExplodedViewThumb } from "./thumbs/harness-exploded-view";
+import { SeriesTocThumb } from "./thumbs/series-toc";
 
 export type DemoCategory = "Interaction" | "Text Demo" | "Explored Demo" | "Agent UX/UI";
 
@@ -458,5 +459,14 @@ export const demos: DemoEntry[] = [
     category: "Explored Demo",
     tags: ["CSS", "Experimental"],
     preview: <SquircleCornersThumb />,
+  },
+  {
+    title: "Series TOC · 专栏目录",
+    description:
+      "技术博客专栏 / 系列文章的目录组件：数据驱动的分栏卡片 + 手写 SVG 吉祥物；容器查询分三档布局，手机上是可左右滑动的分组标签页；Framer Motion 滚动入场。",
+    route: "/series-toc",
+    category: "Explored Demo",
+    tags: ["TOC", "Container Query", "Framer Motion"],
+    preview: <SeriesTocThumb />,
   },
 ];

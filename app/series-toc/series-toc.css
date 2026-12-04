@@ -1,0 +1,439 @@
+/*
+ * 尺寸全部以 1071px 设计稿为基准，写成 calc(var(--u) * 设计像素)。
+ * 按容器宽度分三档：< 640px 标签页(一次一组)；之后纵向堆叠、组内两列；
+ * 容器够宽、等比缩放后最小字号(15px 稿)仍 >= 11px 时横排。
+ */
+.stoc {
+  container: series-toc / inline-size;
+  width: 100%;
+  max-width: calc((45px + var(--n) * 342px));
+  /*
+   * 只给下面的容器查询当尺子：1em = 横排所需的最小宽度，随列数变化。
+   * 设计宽度 = 45 + 342 * 列数 (3 列 = 1071)，0.734 ≈ 11 / 15。
+   */
+  font-size: calc((45px + var(--n) * 342px) * 0.734);
+  color: #1f1c17;
+  color-scheme: light;
+  /* 不继承宿主正文的排版 */
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-align: left;
+}
+
+.stoc__canvas {
+  --u: 0.87px;
+  --serif: "Source Han Serif SC", "Noto Serif SC", "Songti SC", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  background: #fbf8f3;
+  border-radius: 16px;
+  padding: 0 12px 14px;
+  font-family: var(--sans);
+  font-size: calc(var(--u) * 15);
+}
+
+.stoc__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(var(--u) * 112);
+  padding: 0 calc(var(--u) * 16);
+}
+
+.stoc__title {
+  font-family: var(--serif);
+  font-size: calc(var(--u) * 50);
+  font-weight: 900;
+  line-height: 1.2;
+  translate: calc(var(--u) * -4) calc(var(--u) * 5);
+}
+
+.stoc__crew {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 15.5);
+}
+
+.stoc__crew > :nth-child(2) {
+  translate: 0 calc(var(--u) * -6);
+}
+
+.stoc__crew > :nth-child(3) {
+  translate: 0 calc(var(--u) * 6);
+}
+
+.stoc__mascot {
+  display: block;
+  flex: none;
+  width: calc(var(--u) * var(--w));
+  overflow: visible;
+}
+
+.stoc__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--u) * 30);
+}
+
+.stoc__column {
+  position: relative;
+  min-width: 0;
+  border-radius: calc(var(--u) * 15);
+  background: var(--tint);
+  padding: 0 calc(var(--u) * 18) calc(var(--u) * 11);
+}
+
+.stoc__section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  min-height: calc(var(--u) * 67);
+  padding: calc(var(--u) * 11) 0 0 calc(var(--u) * 3);
+}
+
+.stoc__avatar {
+  display: flex;
+  justify-content: center;
+  width: calc(var(--u) * 38);
+  margin-right: calc(var(--u) * 11);
+}
+
+.stoc__name {
+  margin-right: calc(var(--u) * 9);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: calc(var(--u) * 30);
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.stoc__tagline {
+  font-size: calc(var(--u) * 15.4);
+  translate: 0 calc(var(--u) * 3);
+}
+
+.stoc__tagline,
+.stoc__note {
+  color: #716b65;
+  word-spacing: 0.2em;
+}
+
+/* 条目撑满整格：两列布局里同一排高度不同时，hover 底色也贴到下一条分割线 */
+.stoc__row {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid rgb(70 45 20 / 0.08);
+}
+
+.stoc__row > * {
+  flex: 1;
+}
+
+.stoc :is(a, div).stoc__entry {
+  display: flex;
+  align-items: baseline;
+  /* hover 底色和上下分割线之间留 4px；内边距减掉同样的 4px，行高和文字位置不变 */
+  margin: 4px calc(var(--u) * -8);
+  padding: calc(var(--u) * 10.5 - 4px) calc(var(--u) * 8) calc(var(--u) * 9 - 4px);
+  border-radius: calc(var(--u) * 9);
+  border: 0;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.18s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stoc a.stoc__entry:active {
+  background: rgb(255 255 255 / 0.8);
+}
+
+/* 标签栏：只在窄容器显示 */
+.stoc__tabs {
+  display: none;
+  gap: 6px;
+  margin-bottom: 10px;
+  overflow-x: auto;
+}
+
+.stoc button.stoc__tab {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid rgb(70 45 20 / 0.1);
+  border-radius: 12px;
+  background: transparent;
+  color: #716b65;
+  font-family: var(--serif);
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stoc button.stoc__tab[aria-pressed="true"] {
+  border-color: transparent;
+  color: var(--ink);
+}
+
+.stoc button.stoc__tab:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.stoc__pill {
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: 12px;
+  background: var(--tint);
+}
+
+.stoc__tab .stoc__mascot {
+  width: 20px;
+}
+
+.stoc :is(a, div).stoc__entry:hover {
+  background: rgb(255 255 255 / 0.55);
+}
+
+.stoc a.stoc__entry:focus-visible {
+  background: rgb(255 255 255 / 0.7);
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.stoc__no {
+  flex: none;
+  min-width: calc(var(--u) * 44);
+  padding-right: calc(var(--u) * 8);
+  color: var(--ink);
+  /* 宋体的西文数字偏细，没装思源宋体时数字改用 Times，汉字仍落到宋体 */
+  font-family: "Source Han Serif SC", "Noto Serif SC", "Times New Roman", "Songti SC", serif;
+  font-size: calc(var(--u) * 23);
+  font-weight: 900;
+  line-height: calc(var(--u) * 25.5);
+}
+
+.stoc__text {
+  display: block;
+  min-width: 0;
+}
+
+.stoc__entry-title {
+  display: block;
+  font-family: var(--serif);
+  font-size: calc(var(--u) * 20.5);
+  font-weight: 900;
+  line-height: calc(var(--u) * 25.5);
+}
+
+/*
+ * 短语整体换行；单个短语比一行还长时才在内部均分折行。
+ * vertical-align: top：inline-block 默认按末行基线对齐，会把序号带到第二行。
+ */
+.stoc__entry-title > span {
+  display: inline-block;
+  vertical-align: top;
+  text-wrap: balance;
+}
+
+.stoc__note {
+  display: block;
+  font-size: calc(var(--u) * 15);
+  line-height: calc(var(--u) * 22);
+}
+
+/* 箭头：堆叠时在列下方朝下 */
+.stoc__arrow {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: calc(var(--u) * 24);
+  height: calc(var(--u) * 12);
+  margin: calc(var(--u) * 9) 0 0 calc(var(--u) * -12);
+  rotate: 90deg;
+  overflow: visible;
+  fill: none;
+  stroke: #bc7b46;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/*
+ * 这里不要写 `width < 640px`：构建时会被降级成缺括号的 `not (…) and not (…)`，浏览器整段丢弃。
+ * 窄容器：各组叠在同一格里，高度取最高的一组，切换时下方正文不跳动
+ */
+@container series-toc (max-width: 639.98px) and (max-width: 0.999em) {
+  .stoc__tabs {
+    display: flex;
+  }
+
+  .stoc__header {
+    height: calc(var(--u) * 90);
+    padding: 0 calc(var(--u) * 8);
+  }
+
+  .stoc__columns {
+    gap: 0;
+    overflow: hidden;
+    touch-action: pan-y;
+  }
+
+  .stoc__column {
+    grid-area: 1 / 1;
+  }
+
+  .stoc__column:not([data-active]) {
+    visibility: hidden;
+  }
+
+  /* 组名和吉祥物已经在标签上，卡片里只留副标题 */
+  .stoc__section {
+    min-height: calc(var(--u) * 44);
+    padding-top: 0;
+  }
+
+  .stoc__avatar,
+  .stoc__name,
+  .stoc__arrow {
+    display: none;
+  }
+}
+
+/* 中等宽度：纵向堆叠，组内两列 */
+@container series-toc (min-width: 640px) and (max-width: 0.999em) {
+  .stoc__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: calc(var(--u) * 32);
+  }
+}
+
+@container series-toc (width >= 1em) {
+  .stoc__canvas {
+    --u: min(1px, 100cqw / (45 + 342 * var(--n)));
+    padding: 0 calc(var(--u) * 34.5) calc(var(--u) * 33);
+  }
+
+  .stoc__header {
+    padding: 0 calc(var(--u) * 15.5);
+  }
+
+  .stoc__columns {
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    gap: calc(var(--u) * 24);
+  }
+
+  .stoc__arrow {
+    top: 50%;
+    left: 100%;
+    margin: calc(var(--u) * -6) 0 0;
+    rotate: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stoc__eyes {
+    animation: stoc-blink 5.2s var(--blink) infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .stoc__column:hover .stoc__mascot,
+  .stoc__column:focus-within .stoc__mascot {
+    animation: stoc-bounce 0.6s ease-out;
+    transform-origin: 50% 100%;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @container series-toc (max-width: 639.98px) and (max-width: 0.999em) {
+    .stoc__column[data-active] > .stoc__list {
+      animation: stoc-slide 0.28s ease-out;
+    }
+
+    .stoc__tab[aria-pressed="true"] .stoc__mascot {
+      animation: stoc-bounce 0.6s ease-out;
+      transform-origin: 50% 100%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stoc__arrow path {
+    stroke-dasharray: none !important;
+  }
+}
+
+/* 动画永远不会触发的场景(打印 / 禁用 JS)直接显示 */
+@media print, (scripting: none) {
+  .stoc [data-reveal],
+  .stoc__arrow path {
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dasharray: none !important;
+  }
+
+  /* 标签页没法点，全部展开 */
+  .stoc__tabs {
+    display: none !important;
+  }
+
+  .stoc__column {
+    grid-area: auto !important;
+    visibility: visible !important;
+  }
+
+  .stoc__avatar {
+    display: flex !important;
+  }
+
+  .stoc__name {
+    display: block !important;
+  }
+}
+
+@keyframes stoc-slide {
+  from {
+    opacity: 0;
+    translate: calc(var(--dir) * 28px) 0;
+  }
+}
+
+@keyframes stoc-blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes stoc-bounce {
+  0%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-22%) scale(0.96, 1.05);
+  }
+  55% {
+    transform: scale(1.08, 0.92);
+  }
+  75% {
+    transform: translateY(-7%);
+  }
+}
