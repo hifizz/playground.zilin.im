@@ -227,7 +227,9 @@ const TAIL_VERT = /* glsl */ `
   uniform float uPixelRatio;
   varying float vA;
   void main() {
-    vA = smoothstep(0.0, 0.12, aLife) * pow(aLife, 1.4);
+    // pow(负数, y) 在 GLSL 里未定义（实测得 NaN），NaN 写入半精度缓冲后会被 Bloom 扩散成整屏黑
+    float life = clamp(aLife, 0.0, 1.0);
+    vA = smoothstep(0.0, 0.12, life) * pow(max(life, 1e-4), 1.4);
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_PointSize = uSize * uPixelRatio * (0.45 + aLife) * (26.0 / -mv.z);
     gl_Position = projectionMatrix * mv;
@@ -942,7 +944,7 @@ export function createSolarSystem(
     // 衰老 + 积分
     for (let i = 0; i < tail.n; i++) {
       if (tail.life[i] <= 0) continue;
-      tail.life[i] -= simSec / tail.maxLife;
+      tail.life[i] = Math.max(0, tail.life[i] - simSec / tail.maxLife);
       tail.pos[i * 3] += tail.vel[i * 3] * simSec;
       tail.pos[i * 3 + 1] += tail.vel[i * 3 + 1] * simSec;
       tail.pos[i * 3 + 2] += tail.vel[i * 3 + 2] * simSec;
