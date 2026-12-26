@@ -33,6 +33,8 @@ import { ShadersThumb } from "./thumbs/shaders";
 import { ShaderFlowingLightThumb } from "./thumbs/shader-flowing-light";
 import { VoiceOrbCarouselThumb } from "./thumbs/voice-orb-carousel";
 import { VoiceChatWidgetThumb } from "./thumbs/voice-chat-widget";
+import { SolarSystemThumb } from "./thumbs/solar-system";
+import { SolarSystemPointsThumb } from "./thumbs/solar-system-points";
 import { AnimateHeightAutoThumb } from "./thumbs/animate-height-auto";
 import { SmoothTooltipThumb } from "./thumbs/smooth-tooltip";
 import { MobileFullscreenSvhThumb } from "./thumbs/mobile-fullscreen-svh";
@@ -388,6 +390,24 @@ export const demos: DemoEntry[] = [
     category: "Agent UX/UI",
     tags: ["Framer Motion", "Shader", "Agent"],
     preview: <VoiceChatWidgetThumb />,
+  },
+  {
+    title: "太阳系 · 3D 交互科普",
+    description:
+      "Three.js 电影级太阳系：God Rays + Bloom、GLSL 动态日面、地球大气/夜面灯光、哈雷彗星双彗尾（开普勒加速）、Web Audio 音画联动，点击星球相机跟随 + 科普卡片。",
+    route: "/solar-system",
+    category: "Explored Demo",
+    tags: ["Three.js", "WebGL", "3D"],
+    preview: <SolarSystemThumb />,
+  },
+  {
+    title: "太阳系 · 点云粒子版",
+    description:
+      "全点云太阳系：约 7 万粒子逐点从程序化贴图采样取色，shader 算昼夜明暗，星尘汇聚成形（可重放），一键 morph 成螺旋星系，交互与实体版一致。",
+    route: "/solar-system-points",
+    category: "Explored Demo",
+    tags: ["Three.js", "GLSL", "Particles"],
+    preview: <SolarSystemPointsThumb />,
   },
   {
     title: "Animate height: auto",
