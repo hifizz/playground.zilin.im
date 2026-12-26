@@ -1,3 +1,5 @@
+import { DevinComposerThumb } from "./thumbs/devin-composer";
+import { PromptComposerThumb } from "./thumbs/prompt-composer";
 import { DynamicIslandThumb } from "./thumbs/dynamic-island";
 import { NotificationStackThumb } from "./thumbs/notification-stack";
 import { ShareDialogThumb } from "./thumbs/share-dialog";
@@ -33,6 +35,19 @@ import { VoiceOrbCarouselThumb } from "./thumbs/voice-orb-carousel";
 import { VoiceChatWidgetThumb } from "./thumbs/voice-chat-widget";
 import { SolarSystemThumb } from "./thumbs/solar-system";
 import { SolarSystemPointsThumb } from "./thumbs/solar-system-points";
+import { AnimateHeightAutoThumb } from "./thumbs/animate-height-auto";
+import { SmoothTooltipThumb } from "./thumbs/smooth-tooltip";
+import { MobileFullscreenSvhThumb } from "./thumbs/mobile-fullscreen-svh";
+import { FloatingPopupThumb } from "./thumbs/floating-popup";
+import { ThreadChatThumb } from "./thumbs/thread-chat";
+import { HighlightRecoveryThumb } from "./thumbs/highlight-recovery";
+import { MacosConversationThumb } from "./thumbs/macos-conversation";
+import { DotAnimationThumb } from "./thumbs/dot-animation";
+import { FloatingMenuThumb } from "./thumbs/floating-menu";
+import { SquircleCornersThumb } from "./thumbs/squircle-corners";
+import { MetrixDashboardThumb } from "./thumbs/metrix-dashboard";
+import { HarnessExplodedViewThumb } from "./thumbs/harness-exploded-view";
+import { SeriesTocThumb } from "./thumbs/series-toc";
 
 export type DemoCategory = "Interaction" | "Text Demo" | "Explored Demo" | "Agent UX/UI";
 
@@ -48,6 +63,48 @@ export type DemoEntry = {
 export const ALL_CATEGORIES = ["All", "Interaction", "Explored Demo", "Agent UX/UI"] as const;
 
 export const demos: DemoEntry[] = [
+  {
+    title: "Devin Prompt Composer",
+    description:
+      "复刻 Devin Desktop 输入框：附件 / 权限 / 模型 / Agent 选择器 / 语音 / 发送 / 上下文条，每个槽位都是独立组件可逐件替换。",
+    route: "/devin-composer",
+    category: "Agent UX/UI",
+    tags: ["Composer", "Slots", "Agent"],
+    preview: <DevinComposerThumb />,
+  },
+  {
+    title: "Prompt Composer",
+    description: "Beautiful UI Prompt Bar：@ 数据源、/ 命令、模型选择、模拟语音与彩虹扫光。",
+    route: "/prompt-composer",
+    category: "Agent UX/UI",
+    tags: ["Composer", "Beautiful UI", "glimm"],
+    preview: <PromptComposerThumb />,
+  },
+  {
+    title: "Agent Harness 爆炸图",
+    description:
+      "十三个模块的工程图纸式爆炸图：可拖拽旋转、滑杆拆解组装、悬停高亮与详情面板；附构建顺序、分包表与 Pi / AI SDK / Mastra / fx 分包对照。",
+    route: "/harness-exploded-view",
+    category: "Agent UX/UI",
+    tags: ["Agent", "SVG", "Blueprint"],
+    preview: <HarnessExplodedViewThumb />,
+  },
+  {
+    title: "Dot Grid Loader",
+    description: "可配置网格、方向、起点、速度与拖尾的螺旋点阵加载动画。",
+    route: "/dot-animation",
+    category: "Interaction",
+    tags: ["CSS Animation", "Loader"],
+    preview: <DotAnimationThumb />,
+  },
+  {
+    title: "macOS Conversation Viewer",
+    description: "毛玻璃双栏对话查看器：支持关键词筛选与切换会话内容。",
+    route: "/macos-conversation",
+    category: "Agent UX/UI",
+    tags: ["Glass", "Search", "Agent"],
+    preview: <MacosConversationThumb />,
+  },
   {
     title: "Dynamic Island",
     description: "iOS Dynamic Island — 12 interaction states with Framer Motion spring physics.",
@@ -272,6 +329,15 @@ export const demos: DemoEntry[] = [
     preview: <ReavizSaasMetricsThumb />,
   },
   {
+    title: "Metrix Dashboard",
+    description:
+      "复刻 metrix-dashboard：手写 CSS 网格的像素柱图 + 弹簧跟随的竖线/圆点/popover，0.6px 发丝边与 shell/card 两层底色堆出的层次。",
+    route: "/metrix-dashboard",
+    category: "Explored Demo",
+    tags: ["Dashboard", "Framer Motion", "Radix"],
+    preview: <MetrixDashboardThumb />,
+  },
+  {
     title: "Glyph · 流体文本动画库",
     description:
       "自研文本动画小库：Text 字符级流体过渡 / Number 平滑计数 / Slots 老虎机数字轮，零依赖 Web Animations API、合成层满帧。灵感来自 calligraph。",
@@ -342,5 +408,85 @@ export const demos: DemoEntry[] = [
     category: "Explored Demo",
     tags: ["Three.js", "GLSL", "Particles"],
     preview: <SolarSystemPointsThumb />,
+  },
+  {
+    title: "Animate height: auto",
+    description:
+      "同一份未知高度内容做展开动画:height:auto 不可插值直接跳变 vs grid-template-rows 0fr→1fr 平滑生长,纯 CSS 并排对比。",
+    route: "/animate-height-auto",
+    category: "Interaction",
+    tags: ["CSS Animation", "Grid"],
+    preview: <AnimateHeightAutoThumb />,
+  },
+  {
+    title: "Smooth Tooltip",
+    description:
+      "一条 SVG path 画出气泡轮廓：凹角外扩(C) · 直斜边(L) · 圆角顶点(A)。可调参 + 导入导出配置 + 真实悬停示例。",
+    route: "/smooth-tooltip",
+    category: "Interaction",
+    tags: ["SVG", "Tooltip"],
+    preview: <SmoothTooltipThumb />,
+  },
+  {
+    title: "Mobile Fullscreen · 纯 CSS svh",
+    description:
+      "对照 /mobile-fullscreen 的实验方案：不写视口 JS，纯 CSS 视口单位（svh/lvh/dvh/vh）实时切换，含 safe-area 与软键盘 interactive-widget。未验收。",
+    route: "/mobile-fullscreen-svh",
+    category: "Explored Demo",
+    tags: ["Mobile", "CSS"],
+    preview: <MobileFullscreenSvhThumb />,
+  },
+  {
+    title: "Floating Popup 定位模型",
+    description:
+      "选区气泡定位抽象成纯函数：popup 围绕 SelectedRect 在 ContainerRect 内按 右→下→左→上 择位，永不出安全区；放不下时取遮挡选区最小的兜底位。含可拖沙箱 + 真实文本选择案例。",
+    route: "/floating-popup",
+    category: "Explored Demo",
+    tags: ["Positioning", "Popup", "Selection"],
+    preview: <FloatingPopupThumb />,
+  },
+  {
+    title: "Thread Chat · 分支对话",
+    description:
+      "划选 AI 回复任意文字就地开分支：自适应 2–4 列 + 列满面包屑替换（可撤销），⌘K 会话树 / 每列 ⇄ 切换器指定打开任意会话，Artifact 右侧抽屉舞台。",
+    route: "/thread-chat",
+    category: "Agent UX/UI",
+    tags: ["Branching", "Command Palette", "Drawer"],
+    preview: <ThreadChatThumb />,
+  },
+  {
+    title: "Highlight Recovery · 高亮模糊恢复",
+    description:
+      "荧光笔划出重点，再编辑正文 / 刷新页面，高亮依然贴在正确的文字上。存的是文本锚点（引用文本 + 前后上下文 + 字符偏移）而非 DOM 路径，三层降级 position→exact→fuzzy 找回；改动过则近似匹配并给相似度。抽象自 chat-aside 插件。",
+    route: "/highlight-recovery",
+    category: "Explored Demo",
+    tags: ["Selection", "Anchor", "Fuzzy Match"],
+    preview: <HighlightRecoveryThumb />,
+  },
+  {
+    title: "Floating Menu",
+    description:
+      "悬浮菜单：顶部胶囊以弹簧动画展开为三段式大导航面板（primary / secondary / social），汉堡图标同步变形，点击外部自动收起。",
+    route: "/floating-menu",
+    category: "Interaction",
+    tags: ["Framer Motion", "Menu"],
+    preview: <FloatingMenuThumb />,
+  },
+  {
+    title: "Squircle Corner Shape",
+    description: "CSS corner-shape: squircle 实验性属性演示 — 对比标准圆角与超椭圆曲线在不同尺寸下的视觉效果。",
+    route: "/squircle-corners",
+    category: "Explored Demo",
+    tags: ["CSS", "Experimental"],
+    preview: <SquircleCornersThumb />,
+  },
+  {
+    title: "Series TOC · 专栏目录",
+    description:
+      "技术博客专栏 / 系列文章的目录组件：数据驱动的分栏卡片 + 手写 SVG 吉祥物；容器查询分三档布局，手机上是可左右滑动的分组标签页；Framer Motion 滚动入场。",
+    route: "/series-toc",
+    category: "Explored Demo",
+    tags: ["TOC", "Container Query", "Framer Motion"],
+    preview: <SeriesTocThumb />,
   },
 ];
