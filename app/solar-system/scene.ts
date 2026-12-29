@@ -178,14 +178,17 @@ const REAL_TEX: Record<string, string> = {
 };
 
 // ---------- God Rays：屏幕空间径向散射（crepuscular rays） ----------
-// 原理：提取亮部（基本只有太阳 HDR 盘面），沿「像素 → 太阳屏幕位置」的
-// 射线做衰减累加。行星挡住太阳时，亮部里的剪影缺口会自然拉出光束阴影。
+// 原理：沿「像素 → 太阳屏幕位置」的射线累加采样。采样只认太阳投影圆盘内的
+// 亮部（否则明亮的行星会被沿径向抹成一串珠子状的重影）；行星挡住太阳时，
+// 圆盘内的剪影缺口仍会拉出光束阴影。每像素抖动采样起点，掩盖 48 步的色带。
 
 const GODRAYS_SHADER = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uLightPos: { value: new THREE.Vector2(0.5, 0.5) }, // 太阳的屏幕坐标 0..1
     uIntensity: { value: 0 }, // 太阳出画面 / 在身后时淡出
+    uSunRadius: { value: 0 }, // 太阳投影半径（以屏幕高度为 1 的 UV 单位）
+    uAspect: { value: 1 }, // 宽高比，把 x 方向距离校正成圆
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -199,19 +202,25 @@ const GODRAYS_SHADER = {
     uniform sampler2D tDiffuse;
     uniform vec2 uLightPos;
     uniform float uIntensity;
+    uniform float uSunRadius;
+    uniform float uAspect;
     varying vec2 vUv;
 
     void main() {
       vec3 base = texture2D(tDiffuse, vUv).rgb;
       vec2 delta = (uLightPos - vUv) * 0.62 / float(SAMPLES);
-      vec2 p = vUv;
+      // interleaved gradient noise：每像素起点错开 0..1 步
+      float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      vec2 p = vUv + delta * jitter;
       float decay = 1.0;
       vec3 rays = vec3(0.0);
       for (int i = 0; i < SAMPLES; i++) {
         p += delta;
+        vec2 d = (p - uLightPos) * vec2(uAspect, 1.0);
+        float inDisc = 1.0 - smoothstep(uSunRadius * 0.9, uSunRadius, length(d));
         vec3 s = texture2D(tDiffuse, p).rgb;
         float luma = dot(s, vec3(0.299, 0.587, 0.114));
-        rays += s * smoothstep(0.5, 0.95, luma) * decay;
+        rays += s * smoothstep(0.5, 0.95, luma) * inDisc * decay;
         decay *= 0.955;
       }
       gl_FragColor = vec4(base + rays * 0.028 * uIntensity, 1.0);
@@ -1381,12 +1390,20 @@ export function createSolarSystem(
 
     // God Rays：把太阳投影到屏幕坐标；太阳在身后或出画时淡出
     camera.getWorldDirection(camDir);
-    const sunInFront = camDir.dot(tmp.copy(camera.position).negate()) > 0;
+    const sunDepth = camDir.dot(tmp.copy(camera.position).negate());
+    const sunInFront = sunDepth > 0;
     tmp.set(0, 0, 0).project(camera);
     const offAxis = Math.max(Math.abs(tmp.x), Math.abs(tmp.y));
     const rayFade = sunInFront ? 1 - THREE.MathUtils.smoothstep(offAxis, 1.0, 1.6) : 0;
     godRaysPass.uniforms.uLightPos.value.set((tmp.x + 1) / 2, (tmp.y + 1) / 2);
     godRaysPass.uniforms.uIntensity.value = rayFade * (1 + audio * 0.5);
+    // 太阳投影半径：世界半径 / (深度·tan(fov/2)) 是 NDC 半高比，/2 即 UV（屏幕高 = 1）
+    godRaysPass.uniforms.uSunRadius.value =
+      sunInFront && sunDepth > camera.near
+        ? (BODIES[0].radius * sunAnchor.scale.x * sunTilt.scale.x) /
+          (sunDepth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2)
+        : 0;
+    godRaysPass.uniforms.uAspect.value = camera.aspect;
 
     // 地球夜面灯光遮罩：视线空间的太阳方向
     tmp.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
