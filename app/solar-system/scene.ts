@@ -30,6 +30,7 @@ import {
   createBodyCanvas,
   createCityLightsCanvas,
   createCloudCanvas,
+  createEarthRoughnessCanvas,
   createGlowCanvas,
   createRingCanvas,
   createStarCanvas,
@@ -560,24 +561,13 @@ export function createSolarSystem(
           },
           { linear: true },
         );
-        // 高光图（白=海洋）反相重映射成 roughnessMap：海面出现太阳反光
+        // 高光图（白=海洋）换算成 roughnessMap：海面有柔和的太阳反光
         loadReal(
           "2k_earth_specular_map.png",
           (t) => {
-            const img = t.image as HTMLImageElement;
-            const c = document.createElement("canvas");
-            c.width = img.width;
-            c.height = img.height;
-            const ctx = c.getContext("2d")!;
-            ctx.drawImage(img, 0, 0);
-            const d = ctx.getImageData(0, 0, c.width, c.height);
-            for (let i = 0; i < d.data.length; i += 4) {
-              // 海洋(255) → roughness ≈ 0.3，陆地(0) → ≈ 0.95
-              const v = 77 + (255 - d.data[i]) * 0.647;
-              d.data[i] = d.data[i + 1] = d.data[i + 2] = v;
-            }
-            ctx.putImageData(d, 0, 0);
-            const rough = track(new THREE.CanvasTexture(c));
+            const rough = track(
+              new THREE.CanvasTexture(createEarthRoughnessCanvas(t.image as HTMLImageElement)),
+            );
             rough.anisotropy = maxAniso;
             std.roughnessMap = rough;
             std.roughness = 1;
