@@ -14,6 +14,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createCameraMotion, projectTargets, type ProjectedTarget } from "./camera-motion";
 import {
   CSS2DObject,
   CSS2DRenderer,
@@ -43,9 +44,11 @@ export type SolarSystemHandles = {
   bindAudioLevel(fn: (() => number) | null): void;
   resetView(): void;
   // —— 手势控制 API ——
-  pickAt(clientX: number, clientY: number): string | null;
-  orbitBy(dx: number, dy: number): void; // 绕目标点旋转相机（弧度）
-  dollyBy(factor: number): void; // 距离乘因子（<1 拉近）
+  targets(): ProjectedTarget[]; // 可选中天体的屏幕投影（client 坐标）
+  orbitBy(dx: number, dy: number): void; // 绕目标点旋转相机（弧度，平滑落地）
+  flingBy(vx: number, vy: number): void; // 惯性：角速度 rad/s，自行衰减
+  stopMotion(): void; // 抓停惯性与待转量
+  dollyBy(factor: number): void; // 距离乘因子（<1 拉近，log 空间缓动）
   hoverBody(id: string | null): void; // 外部驱动悬停高亮
   /** 比例真相：true = 尺寸与距离 morph 到真实比例（1 AU = 55 单位） */
   setTrueScale(v: boolean): void;
@@ -178,14 +181,17 @@ const REAL_TEX: Record<string, string> = {
 };
 
 // ---------- God Rays：屏幕空间径向散射（crepuscular rays） ----------
-// 原理：提取亮部（基本只有太阳 HDR 盘面），沿「像素 → 太阳屏幕位置」的
-// 射线做衰减累加。行星挡住太阳时，亮部里的剪影缺口会自然拉出光束阴影。
+// 原理：沿「像素 → 太阳屏幕位置」的射线累加采样。采样只认太阳投影圆盘内的
+// 亮部（否则明亮的行星会被沿径向抹成一串珠子状的重影）；行星挡住太阳时，
+// 圆盘内的剪影缺口仍会拉出光束阴影。每像素抖动采样起点，掩盖 48 步的色带。
 
 const GODRAYS_SHADER = {
   uniforms: {
     tDiffuse: { value: null as THREE.Texture | null },
     uLightPos: { value: new THREE.Vector2(0.5, 0.5) }, // 太阳的屏幕坐标 0..1
     uIntensity: { value: 0 }, // 太阳出画面 / 在身后时淡出
+    uSunRadius: { value: 0 }, // 太阳投影半径（以屏幕高度为 1 的 UV 单位）
+    uAspect: { value: 1 }, // 宽高比，把 x 方向距离校正成圆
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -199,19 +205,25 @@ const GODRAYS_SHADER = {
     uniform sampler2D tDiffuse;
     uniform vec2 uLightPos;
     uniform float uIntensity;
+    uniform float uSunRadius;
+    uniform float uAspect;
     varying vec2 vUv;
 
     void main() {
       vec3 base = texture2D(tDiffuse, vUv).rgb;
       vec2 delta = (uLightPos - vUv) * 0.62 / float(SAMPLES);
-      vec2 p = vUv;
+      // interleaved gradient noise：每像素起点错开 0..1 步
+      float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+      vec2 p = vUv + delta * jitter;
       float decay = 1.0;
       vec3 rays = vec3(0.0);
       for (int i = 0; i < SAMPLES; i++) {
         p += delta;
+        vec2 d = (p - uLightPos) * vec2(uAspect, 1.0);
+        float inDisc = 1.0 - smoothstep(uSunRadius * 0.9, uSunRadius, length(d));
         vec3 s = texture2D(tDiffuse, p).rgb;
         float luma = dot(s, vec3(0.299, 0.587, 0.114));
-        rays += s * smoothstep(0.5, 0.95, luma) * decay;
+        rays += s * smoothstep(0.5, 0.95, luma) * inDisc * decay;
         decay *= 0.955;
       }
       gl_FragColor = vec4(base + rays * 0.028 * uIntensity, 1.0);
@@ -330,6 +342,7 @@ export function createSolarSystem(
   controls.maxDistance = 160;
   controls.autoRotate = false; // 开场动画结束后开启
   controls.autoRotateSpeed = 0.4;
+  const motion = createCameraMotion(camera, controls);
 
   // 兼容模式（?compat=1）：完全绕过后处理管线直接渲染。
   // 既是弱环境保底，也用于隔离诊断合成呈现类问题
@@ -622,6 +635,7 @@ export function createSolarSystem(
     const hitMat = track(new THREE.MeshBasicMaterial({ visible: false }));
     const hit = new THREE.Mesh(hitGeo, hitMat);
     hit.userData.bodyId = body.id;
+    hit.userData.bodyRadius = body.radius;
     anchor.add(hit);
     hitMeshes.push(hit);
 
@@ -823,6 +837,7 @@ export function createSolarSystem(
     const hitMat = track(new THREE.MeshBasicMaterial({ visible: false }));
     const hit = new THREE.Mesh(hitGeo, hitMat);
     hit.userData.bodyId = cometBody.id;
+    hit.userData.bodyRadius = cometBody.radius;
     anchor.add(hit);
     hitMeshes.push(hit);
 
@@ -1074,6 +1089,7 @@ export function createSolarSystem(
     dur = 1.5,
     onDone?: () => void,
   ) => {
+    motion.stop(); // 相机动画接管，清掉手势惯性
     camAnim = {
       t: 0,
       dur,
@@ -1103,7 +1119,10 @@ export function createSolarSystem(
       if (!selected && introDone) controls.autoRotate = true;
     }, IDLE_RESUME_MS);
   };
-  controls.addEventListener("start", kickIdleTimer);
+  controls.addEventListener("start", () => {
+    motion.stop(); // 鼠标 / 触摸介入，清掉手势惯性
+    kickIdleTimer();
+  });
 
   const nodeById = (id: string) => planets.find((p) => p.body.id === id);
 
@@ -1177,6 +1196,9 @@ export function createSolarSystem(
     return hitList.length ? (hitList[0].object.userData.bodyId as string) : null;
   };
   const pick = (ev: PointerEvent) => pickAt(ev.clientX, ev.clientY);
+
+  const targets = (): ProjectedTarget[] =>
+    trueScaleOn ? [] : projectTargets(camera, renderer.domElement.getBoundingClientRect(), hitMeshes);
 
   const onPointerDown = (ev: PointerEvent) => {
     downX = ev.clientX;
@@ -1381,12 +1403,20 @@ export function createSolarSystem(
 
     // God Rays：把太阳投影到屏幕坐标；太阳在身后或出画时淡出
     camera.getWorldDirection(camDir);
-    const sunInFront = camDir.dot(tmp.copy(camera.position).negate()) > 0;
+    const sunDepth = camDir.dot(tmp.copy(camera.position).negate());
+    const sunInFront = sunDepth > 0;
     tmp.set(0, 0, 0).project(camera);
     const offAxis = Math.max(Math.abs(tmp.x), Math.abs(tmp.y));
     const rayFade = sunInFront ? 1 - THREE.MathUtils.smoothstep(offAxis, 1.0, 1.6) : 0;
     godRaysPass.uniforms.uLightPos.value.set((tmp.x + 1) / 2, (tmp.y + 1) / 2);
     godRaysPass.uniforms.uIntensity.value = rayFade * (1 + audio * 0.5);
+    // 太阳投影半径：世界半径 / (深度·tan(fov/2)) 是 NDC 半高比，/2 即 UV（屏幕高 = 1）
+    godRaysPass.uniforms.uSunRadius.value =
+      sunInFront && sunDepth > camera.near
+        ? (BODIES[0].radius * sunAnchor.scale.x * sunTilt.scale.x) /
+          (sunDepth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2)
+        : 0;
+    godRaysPass.uniforms.uAspect.value = camera.aspect;
 
     // 地球夜面灯光遮罩：视线空间的太阳方向
     tmp.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
@@ -1423,6 +1453,7 @@ export function createSolarSystem(
       prevSelectedPos.copy(tmp);
     }
 
+    if (!camAnim) motion.update(dt);
     controls.update();
     if (compatMode) renderer.render(scene, camera);
     else composer.render();
@@ -1449,29 +1480,24 @@ export function createSolarSystem(
     bindAudioLevel(fn) {
       audioLevelFn = fn;
     },
-    pickAt,
+    targets,
     orbitBy(dx, dy) {
       if (camAnim) return; // 相机动画期间不抢镜头
       kickIdleTimer();
-      const offset = camera.position.clone().sub(controls.target);
-      const sph = new THREE.Spherical().setFromVector3(offset);
-      sph.theta -= dx;
-      sph.phi = THREE.MathUtils.clamp(sph.phi - dy, 0.05, Math.PI - 0.05);
-      offset.setFromSpherical(sph);
-      camera.position.copy(controls.target).add(offset);
+      motion.orbit(dx, dy);
+    },
+    flingBy(vx, vy) {
+      if (camAnim) return;
+      kickIdleTimer();
+      motion.fling(vx, vy);
+    },
+    stopMotion() {
+      motion.stop();
     },
     dollyBy(factor) {
       if (camAnim) return;
       kickIdleTimer();
-      const offset = camera.position.clone().sub(controls.target);
-      offset.setLength(
-        THREE.MathUtils.clamp(
-          offset.length() * factor,
-          controls.minDistance,
-          controls.maxDistance,
-        ),
-      );
-      camera.position.copy(controls.target).add(offset);
+      motion.zoom(factor);
     },
     hoverBody(id) {
       hovered = id && id !== "sun" ? nodeById(id) ?? null : null;

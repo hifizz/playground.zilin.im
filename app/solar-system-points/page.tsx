@@ -240,7 +240,7 @@ export default function SolarSystemPointsPage() {
                 ? "bg-cyan-400/25 text-cyan-200"
                 : "text-white/50 hover:text-white/85"
             }`}
-            title="摄像头手势控制：捏合转视角、指向选星球"
+            title="摄像头手势控制：捏一下选星球、捏住拖动转视角"
           >
             手势
           </button>
@@ -281,6 +281,7 @@ export default function SolarSystemPointsPage() {
         onReset={closePanel}
         onLove={toggleGalaxy}
         loveHint="切换星系形态"
+        hasSelection={selectedId !== null}
       />
 
       {/* 语音控制 HUD */}
