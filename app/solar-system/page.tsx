@@ -293,7 +293,7 @@ export default function SolarSystemPage() {
                 ? "bg-cyan-400/25 text-cyan-200"
                 : "text-white/50 hover:text-white/85"
             }`}
-            title="摄像头手势控制：捏合转视角、指向选星球"
+            title="摄像头手势控制：捏一下选星球、捏住拖动转视角"
           >
             手势
           </button>
@@ -385,6 +385,7 @@ export default function SolarSystemPage() {
         onReset={closePanel}
         onLove={toggleOverlays}
         loveHint="开关轨道标签"
+        hasSelection={selectedId !== null}
       />
     </div>
   );

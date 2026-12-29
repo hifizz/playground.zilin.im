@@ -16,6 +16,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createCameraMotion, projectTargets, type ProjectedTarget } from "../solar-system/camera-motion";
 import {
   CSS2DObject,
   CSS2DRenderer,
@@ -41,8 +42,10 @@ export type SolarPointsHandles = {
   resetView(): void;
   replayAssembly(): void;
   // —— 手势控制 API ——
-  pickAt(clientX: number, clientY: number): string | null;
+  targets(): ProjectedTarget[];
   orbitBy(dx: number, dy: number): void;
+  flingBy(vx: number, vy: number): void;
+  stopMotion(): void;
   dollyBy(factor: number): void;
   hoverBody(id: string | null): void;
   dispose(): void;
@@ -408,6 +411,7 @@ export function createSolarPoints(
   controls.maxDistance = 160;
   controls.autoRotate = false;
   controls.autoRotateSpeed = 0.4;
+  const motion = createCameraMotion(camera, controls);
 
   // 兼容模式（?compat=1）：绕过后处理直接渲染，弱环境保底 + 诊断隔离
   const compatMode = new URLSearchParams(window.location.search).has("compat");
@@ -544,6 +548,7 @@ export function createSolarPoints(
     const hitMat = track(new THREE.MeshBasicMaterial({ visible: false }));
     const hit = new THREE.Mesh(hitGeo, hitMat);
     hit.userData.bodyId = body.id;
+    hit.userData.bodyRadius = body.radius;
     anchor.add(hit);
     hitMeshes.push(hit);
 
@@ -728,6 +733,7 @@ export function createSolarPoints(
     dur = 1.5,
     onDone?: () => void,
   ) => {
+    motion.stop(); // 相机动画接管，清掉手势惯性
     camAnim = {
       t: 0,
       dur,
@@ -756,7 +762,10 @@ export function createSolarPoints(
       if (!selected && introDone) controls.autoRotate = true;
     }, IDLE_RESUME_MS);
   };
-  controls.addEventListener("start", kickIdleTimer);
+  controls.addEventListener("start", () => {
+    motion.stop(); // 鼠标 / 触摸介入，清掉手势惯性
+    kickIdleTimer();
+  });
 
   const nodeById = (id: string) => planets.find((p) => p.body.id === id);
 
@@ -829,6 +838,9 @@ export function createSolarPoints(
     return hitList.length ? (hitList[0].object.userData.bodyId as string) : null;
   };
   const pick = (ev: PointerEvent) => pickAt(ev.clientX, ev.clientY);
+
+  const targets = (): ProjectedTarget[] =>
+    galaxyOn ? [] : projectTargets(camera, renderer.domElement.getBoundingClientRect(), hitMeshes);
 
   const onPointerDown = (ev: PointerEvent) => {
     downX = ev.clientX;
@@ -1022,6 +1034,7 @@ export function createSolarPoints(
       prevSelectedPos.copy(tmp);
     }
 
+    if (!camAnim) motion.update(dt);
     controls.update();
     if (compatMode) renderer.render(scene, camera);
     else composer.render();
@@ -1084,29 +1097,24 @@ export function createSolarPoints(
     replayAssembly() {
       assembleT = 0;
     },
-    pickAt,
+    targets,
     orbitBy(dx, dy) {
+      if (camAnim) return; // 相机动画期间不抢镜头
+      kickIdleTimer();
+      motion.orbit(dx, dy);
+    },
+    flingBy(vx, vy) {
       if (camAnim) return;
       kickIdleTimer();
-      const offset = camera.position.clone().sub(controls.target);
-      const sph = new THREE.Spherical().setFromVector3(offset);
-      sph.theta -= dx;
-      sph.phi = THREE.MathUtils.clamp(sph.phi - dy, 0.05, Math.PI - 0.05);
-      offset.setFromSpherical(sph);
-      camera.position.copy(controls.target).add(offset);
+      motion.fling(vx, vy);
+    },
+    stopMotion() {
+      motion.stop();
     },
     dollyBy(factor) {
       if (camAnim) return;
       kickIdleTimer();
-      const offset = camera.position.clone().sub(controls.target);
-      offset.setLength(
-        THREE.MathUtils.clamp(
-          offset.length() * factor,
-          controls.minDistance,
-          controls.maxDistance,
-        ),
-      );
-      camera.position.copy(controls.target).add(offset);
+      motion.zoom(factor);
     },
     hoverBody(id) {
       hovered = !galaxyOn && id && id !== "sun" ? nodeById(id) ?? null : null;

@@ -14,6 +14,7 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createCameraMotion, projectTargets, type ProjectedTarget } from "./camera-motion";
 import {
   CSS2DObject,
   CSS2DRenderer,
@@ -43,9 +44,11 @@ export type SolarSystemHandles = {
   bindAudioLevel(fn: (() => number) | null): void;
   resetView(): void;
   // —— 手势控制 API ——
-  pickAt(clientX: number, clientY: number): string | null;
-  orbitBy(dx: number, dy: number): void; // 绕目标点旋转相机（弧度）
-  dollyBy(factor: number): void; // 距离乘因子（<1 拉近）
+  targets(): ProjectedTarget[]; // 可选中天体的屏幕投影（client 坐标）
+  orbitBy(dx: number, dy: number): void; // 绕目标点旋转相机（弧度，平滑落地）
+  flingBy(vx: number, vy: number): void; // 惯性：角速度 rad/s，自行衰减
+  stopMotion(): void; // 抓停惯性与待转量
+  dollyBy(factor: number): void; // 距离乘因子（<1 拉近，log 空间缓动）
   hoverBody(id: string | null): void; // 外部驱动悬停高亮
   /** 比例真相：true = 尺寸与距离 morph 到真实比例（1 AU = 55 单位） */
   setTrueScale(v: boolean): void;
@@ -339,6 +342,7 @@ export function createSolarSystem(
   controls.maxDistance = 160;
   controls.autoRotate = false; // 开场动画结束后开启
   controls.autoRotateSpeed = 0.4;
+  const motion = createCameraMotion(camera, controls);
 
   // 兼容模式（?compat=1）：完全绕过后处理管线直接渲染。
   // 既是弱环境保底，也用于隔离诊断合成呈现类问题
@@ -631,6 +635,7 @@ export function createSolarSystem(
     const hitMat = track(new THREE.MeshBasicMaterial({ visible: false }));
     const hit = new THREE.Mesh(hitGeo, hitMat);
     hit.userData.bodyId = body.id;
+    hit.userData.bodyRadius = body.radius;
     anchor.add(hit);
     hitMeshes.push(hit);
 
@@ -832,6 +837,7 @@ export function createSolarSystem(
     const hitMat = track(new THREE.MeshBasicMaterial({ visible: false }));
     const hit = new THREE.Mesh(hitGeo, hitMat);
     hit.userData.bodyId = cometBody.id;
+    hit.userData.bodyRadius = cometBody.radius;
     anchor.add(hit);
     hitMeshes.push(hit);
 
@@ -1083,6 +1089,7 @@ export function createSolarSystem(
     dur = 1.5,
     onDone?: () => void,
   ) => {
+    motion.stop(); // 相机动画接管，清掉手势惯性
     camAnim = {
       t: 0,
       dur,
@@ -1112,7 +1119,10 @@ export function createSolarSystem(
       if (!selected && introDone) controls.autoRotate = true;
     }, IDLE_RESUME_MS);
   };
-  controls.addEventListener("start", kickIdleTimer);
+  controls.addEventListener("start", () => {
+    motion.stop(); // 鼠标 / 触摸介入，清掉手势惯性
+    kickIdleTimer();
+  });
 
   const nodeById = (id: string) => planets.find((p) => p.body.id === id);
 
@@ -1186,6 +1196,9 @@ export function createSolarSystem(
     return hitList.length ? (hitList[0].object.userData.bodyId as string) : null;
   };
   const pick = (ev: PointerEvent) => pickAt(ev.clientX, ev.clientY);
+
+  const targets = (): ProjectedTarget[] =>
+    trueScaleOn ? [] : projectTargets(camera, renderer.domElement.getBoundingClientRect(), hitMeshes);
 
   const onPointerDown = (ev: PointerEvent) => {
     downX = ev.clientX;
@@ -1440,6 +1453,7 @@ export function createSolarSystem(
       prevSelectedPos.copy(tmp);
     }
 
+    if (!camAnim) motion.update(dt);
     controls.update();
     if (compatMode) renderer.render(scene, camera);
     else composer.render();
@@ -1466,29 +1480,24 @@ export function createSolarSystem(
     bindAudioLevel(fn) {
       audioLevelFn = fn;
     },
-    pickAt,
+    targets,
     orbitBy(dx, dy) {
       if (camAnim) return; // 相机动画期间不抢镜头
       kickIdleTimer();
-      const offset = camera.position.clone().sub(controls.target);
-      const sph = new THREE.Spherical().setFromVector3(offset);
-      sph.theta -= dx;
-      sph.phi = THREE.MathUtils.clamp(sph.phi - dy, 0.05, Math.PI - 0.05);
-      offset.setFromSpherical(sph);
-      camera.position.copy(controls.target).add(offset);
+      motion.orbit(dx, dy);
+    },
+    flingBy(vx, vy) {
+      if (camAnim) return;
+      kickIdleTimer();
+      motion.fling(vx, vy);
+    },
+    stopMotion() {
+      motion.stop();
     },
     dollyBy(factor) {
       if (camAnim) return;
       kickIdleTimer();
-      const offset = camera.position.clone().sub(controls.target);
-      offset.setLength(
-        THREE.MathUtils.clamp(
-          offset.length() * factor,
-          controls.minDistance,
-          controls.maxDistance,
-        ),
-      );
-      camera.position.copy(controls.target).add(offset);
+      motion.zoom(factor);
     },
     hoverBody(id) {
       hovered = id && id !== "sun" ? nodeById(id) ?? null : null;
