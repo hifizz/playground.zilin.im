@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BODIES, bodyById } from "./planets";
+import { BODIES, MOON, bodyById } from "./planets";
 import { InfoPanel } from "./info-panel";
 import { GestureLayer } from "./gesture-hud";
 import { TourLayer } from "./tour";
@@ -121,8 +121,8 @@ export default function SolarSystemPage() {
 
   // —— 语音命令表（每次渲染重建，闭包始终持有最新状态） ——
   const voiceCommands: VoiceCommand[] = [
-    ...BODIES.map((b) => ({
-      keywords: b.id === "halley" ? ["哈雷", "彗星"] : [b.name],
+    ...[...BODIES, MOON].map((b) => ({
+      keywords: b.id === "halley" ? ["哈雷", "彗星"] : b.id === "moon" ? ["月球", "月亮"] : [b.name],
       reply: `好的，前往${b.name}`,
       run: () => {
         if (tourOn) exitTour();
@@ -197,7 +197,7 @@ export default function SolarSystemPage() {
             >
               Solar System Scope
             </a>{" "}
-            · CC BY 4.0
+            · CC BY 4.0 · 地形数据 NASA LOLA / MOLA
           </p>
         </div>
       </div>

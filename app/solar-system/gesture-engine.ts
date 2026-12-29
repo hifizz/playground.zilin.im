@@ -188,7 +188,12 @@ function matchHands(prev: Track[], hands: HandSample[]) {
 
 /** 气泡光标：最近的圆盘边缘 ≤56px 吸附；已吸附目标 ≤90px 内保持，除非别的明显更近 */
 function snapTo(cursor: Vec, current: string | null, targets: Target[]): string | null {
-  const edge = (t: Target) => Math.hypot(t.x - cursor.x, t.y - cursor.y) - t.r;
+  // 光标同时在几个圆盘里时，小的那个盖在上面（如地球前面的月球）；
+  // 被挡住的目标已由 targets() 过滤掉
+  const edge = (t: Target) => {
+    const gap = Math.hypot(t.x - cursor.x, t.y - cursor.y) - t.r;
+    return gap <= 0 ? t.r - 1e6 : gap;
+  };
   let best: Target | null = null;
   let cur: Target | null = null;
   for (const t of targets) {

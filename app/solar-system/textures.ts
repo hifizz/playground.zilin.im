@@ -512,3 +512,67 @@ export function createStarCanvas(): HTMLCanvasElement {
   ctx.fillRect(0, 0, s, s);
   return canvas;
 }
+
+// ---------- 地球粗糙度 ----------
+
+const LAND_ROUGHNESS = 0.95;
+const OCEAN_ROUGHNESS = 0.6; // 太低海面会像镜子：太阳映成一个刺眼的圆斑
+const WAVE_VARIATION = 0.3; // 风浪斑块让反光有疏密
+
+/**
+ * 经度方向首尾相接的值噪声。格点先算好，逐像素只查表插值
+ * （现算 sin 处理两百万像素会让主线程卡约半秒）。
+ */
+function wrapNoise(cols: number, rows: number, width: number, height: number) {
+  const lattice = new Float32Array(cols * (rows + 1));
+  for (let i = 0; i < lattice.length; i++) {
+    const s = Math.sin((i % cols) * 127.1 + Math.floor(i / cols) * 311.7) * 43758.5453;
+    lattice[i] = s - Math.floor(s);
+  }
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  const x0 = new Int32Array(width);
+  const x1 = new Int32Array(width);
+  const sx = new Float32Array(width);
+  for (let x = 0; x < width; x++) {
+    const f = (x / width) * cols;
+    x0[x] = Math.floor(f);
+    x1[x] = (x0[x] + 1) % cols;
+    sx[x] = smooth(f - x0[x]);
+  }
+  return (x: number, y: number) => {
+    const f = (y / height) * rows;
+    const iy = Math.floor(f);
+    const top = iy * cols;
+    const bottom = top + cols;
+    const a = lattice[top + x0[x]] + (lattice[top + x1[x]] - lattice[top + x0[x]]) * sx[x];
+    const b = lattice[bottom + x0[x]] + (lattice[bottom + x1[x]] - lattice[bottom + x0[x]]) * sx[x];
+    return a + (b - a) * smooth(f - iy);
+  };
+}
+
+/** 高光图（白 = 海洋）→ roughnessMap */
+export function createEarthRoughnessCanvas(specular: HTMLImageElement): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = specular.width;
+  c.height = specular.height;
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(specular, 0, 0);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  // 三层叠加：层数少了格子形状会在光斑里显出来
+  const big = wrapNoise(48, 24, c.width, c.height);
+  const mid = wrapNoise(137, 71, c.width, c.height);
+  const fine = wrapNoise(397, 193, c.width, c.height);
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      const i = (y * c.width + x) * 4;
+      const ocean = d[i] / 255;
+      const wind = big(x, y) * 0.45 + mid(x, y) * 0.33 + fine(x, y) * 0.22;
+      const roughness =
+        LAND_ROUGHNESS + (OCEAN_ROUGHNESS - LAND_ROUGHNESS + (wind - 0.5) * WAVE_VARIATION) * ocean;
+      d[i] = d[i + 1] = d[i + 2] = Math.round(roughness * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}

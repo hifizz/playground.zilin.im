@@ -225,3 +225,25 @@ test("a fast swipe with the palm facing the camera does not dismiss", () => {
 test("a fast swipe with a side-on fist does not dismiss", () => {
   assert.equal(swipeRun(line(0.3, 0.65, 8), { width: 0.3, extend: 0.7 }), 0);
 });
+
+test("a small disc in front of a big one wins the snap, even when the big one is held", () => {
+  const big = { id: "earth", x: 500, y: 400, r: 200 };
+  const small = { id: "moon", x: 600, y: 400, r: 30 };
+  let state = createState();
+  const at = (px, i) => {
+    const raw = (v, size) => 0.18 + (v / size) * 0.64;
+    const out = step(state, {
+      t: 1000 + i * 33,
+      hands: [hand({ cursor: { x: raw(px, 1000), y: raw(400, 800) } })],
+      viewport: VIEW,
+      targets: () => [big, small],
+    });
+    state = out.state;
+    return out.view.target?.id;
+  };
+  let seen;
+  for (let i = 0; i < 20; i++) seen = at(450, i);
+  assert.equal(seen, "earth");
+  for (let i = 20; i < 60; i++) seen = at(600, i);
+  assert.equal(seen, "moon");
+});

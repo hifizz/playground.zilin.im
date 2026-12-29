@@ -10,7 +10,7 @@ export type Body = {
   name: string; // 中文名
   enName: string;
   type: string; // 恒星 / 类地行星 / 气态巨行星 / 冰巨行星 / 彗星
-  kind?: "comet"; // 特殊天体：不走圆轨道行星流程
+  kind?: "comet" | "moon"; // 特殊天体：不走圆轨道行星流程
   accent: string; // 面板与标签的主题色
 
   // —— 科普数据（真实） ——
@@ -262,8 +262,36 @@ export const BODIES: Body[] = [
   },
 ];
 
+/**
+ * 月球单独放：它绕地球转、挂在地球节点下，不进 BODIES 的公转 / 导览流程，
+ * 点云版也有自己的月球表现。
+ */
+export const MOON: Body = {
+  id: "moon",
+  name: "月球",
+  enName: "Moon",
+  type: "地球的天然卫星",
+  kind: "moon",
+  accent: "#cbd5e1",
+  diameter: "3,474 km（地球的 27%）",
+  distance: "约 1.496 亿 km（距地球 38.4 万 km）",
+  orbitPeriodText: "27.3 天（绕地球）",
+  rotationPeriodText: "27.3 天（潮汐锁定）",
+  moons: "—",
+  temperature: "约 -173 ~ 127 °C",
+  tiltText: "6.7°",
+  fact: "月球被潮汐锁定，永远用同一面朝向地球。它正以每年约 3.8 厘米的速度远离我们。",
+  radius: 0.17,
+  orbitRadius: 0, // 绕地球，不用日心轨道
+  orbitDays: 27.3,
+  dayHours: 655.7,
+  tiltDeg: 0,
+  realRadiusKm: 1737,
+  realDistAU: 1,
+};
+
 export const PLANETS = BODIES.filter((b) => b.orbitRadius > 0 && !b.kind);
 
 export function bodyById(id: string | null): Body | undefined {
-  return BODIES.find((b) => b.id === id);
+  return id === MOON.id ? MOON : BODIES.find((b) => b.id === id);
 }

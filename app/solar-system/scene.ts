@@ -15,6 +15,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createCameraMotion, projectTargets, type ProjectedTarget } from "./camera-motion";
+import { addRingShadows } from "./ring-shadow";
 import {
   CSS2DObject,
   CSS2DRenderer,
@@ -24,11 +25,12 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { BODIES, type Body } from "./planets";
+import { BODIES, MOON, type Body } from "./planets";
 import {
   createBodyCanvas,
   createCityLightsCanvas,
   createCloudCanvas,
+  createEarthRoughnessCanvas,
   createGlowCanvas,
   createRingCanvas,
   createStarCanvas,
@@ -510,6 +512,19 @@ export function createSolarSystem(
           std.needsUpdate = true;
         });
       }
+      // 土星贴图很浅，按原亮度受光会大片过曝，盖掉条纹和环影
+      if (body.id === "saturn") std.color.setScalar(0.6);
+      if (body.id === "mars") {
+        // MOLA 高程生成的法线贴图（scripts/make-normal-maps.mjs），起伏有艺术夸张
+        loadReal(
+          "2k_mars_normal_map.png",
+          (t) => {
+            std.normalMap = t;
+            std.needsUpdate = true;
+          },
+          { linear: true },
+        );
+      }
       if (body.id === "earth") {
         // 夜面城市灯光：暖黄 emissiveMap，只在背阳面亮起（注入视线空间太阳方向做遮罩）
         const cityTex = track(new THREE.CanvasTexture(createCityLightsCanvas(srcCanvas)));
@@ -546,24 +561,13 @@ export function createSolarSystem(
           },
           { linear: true },
         );
-        // 高光图（白=海洋）反相重映射成 roughnessMap：海面出现太阳反光
+        // 高光图（白=海洋）换算成 roughnessMap：海面有柔和的太阳反光
         loadReal(
           "2k_earth_specular_map.png",
           (t) => {
-            const img = t.image as HTMLImageElement;
-            const c = document.createElement("canvas");
-            c.width = img.width;
-            c.height = img.height;
-            const ctx = c.getContext("2d")!;
-            ctx.drawImage(img, 0, 0);
-            const d = ctx.getImageData(0, 0, c.width, c.height);
-            for (let i = 0; i < d.data.length; i += 4) {
-              // 海洋(255) → roughness ≈ 0.3，陆地(0) → ≈ 0.95
-              const v = 77 + (255 - d.data[i]) * 0.647;
-              d.data[i] = d.data[i + 1] = d.data[i + 2] = v;
-            }
-            ctx.putImageData(d, 0, 0);
-            const rough = track(new THREE.CanvasTexture(c));
+            const rough = track(
+              new THREE.CanvasTexture(createEarthRoughnessCanvas(t.image as HTMLImageElement)),
+            );
             rough.anisotropy = maxAniso;
             std.roughnessMap = rough;
             std.roughness = 1;
@@ -676,6 +680,14 @@ export function createSolarSystem(
       const ring = new THREE.Mesh(ringGeo, ringMat);
       ring.rotation.x = -Math.PI / 2;
       tiltGroup.add(ring);
+      addRingShadows({
+        planet: mesh,
+        planetMaterial: mat,
+        ring,
+        planetRadius: body.radius,
+        inner: body.ring.inner,
+        outer: body.ring.outer,
+      });
     }
 
     if (isSun) {
@@ -733,24 +745,57 @@ export function createSolarSystem(
   // 太阳自转参数
   const sunSpin = ((Math.PI * 2 * 24) / 609.6) * SPIN_VISUAL;
 
-  // ---------- 月球（地球的視覺陪衬，不可点击） ----------
+  // ---------- 月球（绕地球，可点选） ----------
   const earthNode = planets.find((p) => p.body.id === "earth")!;
   const moonPivot = new THREE.Group();
+  let moonNode: PlanetNode;
   {
     const moonTex = track(new THREE.CanvasTexture(createBodyCanvas("moon")));
     moonTex.colorSpace = THREE.SRGBColorSpace;
-    const moonGeo = track(new THREE.SphereGeometry(0.17, 24, 16));
+    const moonGeo = track(new THREE.SphereGeometry(MOON.radius, 64, 48));
     const moonMat = track(
-      new THREE.MeshStandardMaterial({ map: moonTex, roughness: 0.95 }),
+      new THREE.MeshStandardMaterial({
+        map: moonTex,
+        roughness: 0.95,
+        emissive: new THREE.Color(MOON.accent),
+        emissiveIntensity: 0.02, // 暗面留一点可读性
+      }),
     );
     loadReal("2k_moon.jpg", (t) => {
       moonMat.map = t;
       moonMat.needsUpdate = true;
     });
+    loadReal(
+      "2k_moon_normal_map.png",
+      (t) => {
+        moonMat.normalMap = t;
+        moonMat.needsUpdate = true;
+      },
+      { linear: true },
+    );
     const moon = new THREE.Mesh(moonGeo, moonMat);
-    moon.position.x = 1.35;
-    moonPivot.add(moon);
+    moon.userData.bodyId = MOON.id;
+    moon.rotation.y = Math.PI; // 贴图经度 0°（正面）朝向地球
+    const anchor = new THREE.Group();
+    anchor.position.x = 1.35;
+    const tiltGroup = new THREE.Group();
+    tiltGroup.add(moon);
+    anchor.add(tiltGroup);
+    const hit = new THREE.Mesh(
+      track(new THREE.SphereGeometry(0.4, 12, 8)),
+      track(new THREE.MeshBasicMaterial({ visible: false })),
+    );
+    hit.userData.bodyId = MOON.id;
+    hit.userData.bodyRadius = MOON.radius;
+    anchor.add(hit);
+    hitMeshes.push(hit);
+    const label = makeLabel(MOON);
+    label.position.y = MOON.radius + 0.18;
+    anchor.add(label);
+    moonPivot.add(anchor);
     earthNode.anchor.add(moonPivot);
+    // 不进 planets：公转由 moonPivot 驱动，没有日心轨道与拖尾
+    moonNode = { body: MOON, anchor, tiltGroup, mesh: moon, hit, label, angle: 0, orbitSpeed: 0, spinSpeed: 0 };
   }
 
   // ---------- 小行星带 ----------
@@ -1071,6 +1116,10 @@ export function createSolarSystem(
   let introDone = false;
 
   const prevSelectedPos = new THREE.Vector3();
+  let prevMoonAngle = 0;
+  let labelsOn = true;
+  const MIN_DIST = 4;
+  const MOON_MIN_DIST = 0.6; // 月球很小，要能贴近看
 
   type CamAnim = {
     t: number;
@@ -1090,6 +1139,7 @@ export function createSolarSystem(
     onDone?: () => void,
   ) => {
     motion.stop(); // 相机动画接管，清掉手势惯性
+    controls.minDistance = MOON_MIN_DIST; // 动画途中不夹距离，结束时再按目标收紧
     camAnim = {
       t: 0,
       dur,
@@ -1124,13 +1174,15 @@ export function createSolarSystem(
     kickIdleTimer();
   });
 
-  const nodeById = (id: string) => planets.find((p) => p.body.id === id);
+  const nodeById = (id: string) =>
+    id === MOON.id ? moonNode : planets.find((p) => p.body.id === id);
 
   const focusDistance = (node: PlanetNode | "sun") => {
     if (node === "sun") return BODIES[0].radius * 4.2;
     if (node.body.kind === "comet") return 7; // 留出看彗尾的距离
+    if (node.body.kind === "moon") return 1.1;
     const r = node.body.ring ? node.body.radius * node.body.ring.outer : node.body.radius;
-    return Math.max(r * 5, 3.6);
+    return Math.max(r * 5, MIN_DIST);
   };
 
   const worldPosOf = (node: PlanetNode | "sun", out: THREE.Vector3) => {
@@ -1168,6 +1220,7 @@ export function createSolarSystem(
     startCamAnim(
       () => {
         const p = worldPosOf(sel, new THREE.Vector3());
+        if (sel === moonNode) return p.clone().addScaledVector(moonViewDir(p), dist);
         const dir = camera.position.clone().sub(p).normalize();
         dir.y = Math.max(dir.y, 0.28);
         dir.normalize();
@@ -1176,6 +1229,29 @@ export function createSolarSystem(
       () => worldPosOf(sel, new THREE.Vector3()),
       1.5,
     );
+  };
+
+  /**
+   * 看月球的机位：偏向地球一侧好看到正面，偏向受光一侧避免全黑。
+   * 朝地球的分量限制在 0.6 以内，距离 1.1 时相机不会进到地球大气层里。
+   */
+  const moonViewDir = (moonPos: THREE.Vector3) => {
+    const outward = moonPos.clone().sub(earthNode.anchor.position).normalize();
+    const toSun = moonPos.clone().negate().normalize();
+    const side = new THREE.Vector3(0, 1, 0).cross(outward).normalize();
+    if (side.dot(toSun) < 0) side.negate();
+    const dir = side
+      .clone()
+      .multiplyScalar(0.75)
+      .addScaledVector(outward, -0.65)
+      .addScaledVector(toSun, 0.5)
+      .add(new THREE.Vector3(0, 0.25, 0))
+      .normalize();
+    const inward = -dir.dot(outward);
+    if (inward > 0.6) {
+      dir.addScaledVector(outward, inward).normalize().multiplyScalar(0.8).addScaledVector(outward, -0.6);
+    }
+    return dir;
   };
 
   // ---------- 点击 / 悬停 ----------
@@ -1193,7 +1269,16 @@ export function createSolarSystem(
     );
     raycaster.setFromCamera(pointer, camera);
     const hitList = raycaster.intersectObjects(hitMeshes, false);
-    return hitList.length ? (hitList[0].object.userData.bodyId as string) : null;
+    // 点击球是放大过的（小星球好点）。射线真正穿过某颗星球时它优先，
+    // 否则地球放大的点击球会把旁边的月球整个盖住
+    const center = new THREE.Vector3();
+    const solid = hitList.find(
+      (h) =>
+        raycaster.ray.distanceToPoint(h.object.getWorldPosition(center)) <=
+        (h.object.userData.bodyRadius as number),
+    );
+    const picked = solid ?? hitList[0];
+    return picked ? (picked.object.userData.bodyId as string) : null;
   };
   const pick = (ev: PointerEvent) => pickAt(ev.clientX, ev.clientY);
 
@@ -1355,7 +1440,17 @@ export function createSolarSystem(
     sunMesh.rotation.y += sunSpin * simDays;
     sunUniforms.uTime.value = elapsed;
     if (earthClouds) earthClouds.rotation.y += earthNode.spinSpeed * 1.35 * simDays;
-    moonPivot.rotation.y += ((Math.PI * 2) / 27.3) * simDays;
+    // 观察月球时放慢它的公转，否则跟随镜头几秒就转一圈
+    moonPivot.rotation.y +=
+      ((Math.PI * 2) / MOON.orbitDays) * simDays * (selected === moonNode ? 0.1 : 1);
+    {
+      const target = selected === moonNode ? 1.15 : hovered === moonNode ? 1.1 : 1;
+      const s = moonNode.tiltGroup.scale.x;
+      moonNode.tiltGroup.scale.setScalar(s + (target - s) * Math.min(1, dt * 8));
+      // 总览时月球标签会和地球挤在一起：靠近了才显示
+      moonNode.label.visible =
+        labelsOn && camera.position.distanceTo(moonNode.anchor.getWorldPosition(tmp)) < 20;
+    }
     belt.rotation.y += ((Math.PI * 2) / 1800) * simDays;
 
     // 彗星：开普勒扫掠（逆行），近日点明显加速；彗尾按 1/r² 增强
@@ -1442,6 +1537,7 @@ export function createSolarSystem(
       if (k >= 1) {
         const done = camAnim.onDone;
         camAnim = null;
+        controls.minDistance = selected === moonNode ? MOON_MIN_DIST : MIN_DIST;
         done?.();
       }
     } else if (selected && selected !== "sun") {
@@ -1449,9 +1545,17 @@ export function createSolarSystem(
       worldPosOf(selected, tmp);
       const delta = tmp.clone().sub(prevSelectedPos);
       camera.position.add(delta);
+      // 月球：镜头随公转一起转，地球相对镜头的位置保持不变
+      if (selected === moonNode) {
+        camera.position
+          .sub(tmp)
+          .applyAxisAngle(camera.up, moonPivot.rotation.y - prevMoonAngle)
+          .add(tmp);
+      }
       controls.target.copy(tmp);
       prevSelectedPos.copy(tmp);
     }
+    prevMoonAngle = moonPivot.rotation.y;
 
     if (!camAnim) motion.update(dt);
     controls.update();
@@ -1475,6 +1579,7 @@ export function createSolarSystem(
       applyTrueScaleVisibility();
     },
     setShowLabels(v) {
+      labelsOn = v;
       for (const p of planets) p.label.visible = v;
     },
     bindAudioLevel(fn) {
