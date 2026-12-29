@@ -68,12 +68,21 @@ export async function createGestureController(opts: {
   try {
     const vision = await import("@mediapipe/tasks-vision");
     const fileset = await vision.FilesetResolver.forVisionTasks(WASM_URL);
-    const make = (delegate: "GPU" | "CPU") =>
-      vision.GestureRecognizer.createFromOptions(fileset, {
+    const make = (delegate: "GPU" | "CPU") => {
+      // wasm 的 stderr 默认全走 console.error，TFLite 的 INFO 日志会让 Next 开发模式报错。
+      // 加载器建模块前读取 self.Module（用完即清空），借它接管 printErr。
+      Object.assign(self, {
+        Module: {
+          printErr: (msg: string) =>
+            msg.startsWith("INFO:") ? console.debug(msg) : console.error(msg),
+        },
+      });
+      return vision.GestureRecognizer.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: MODEL_URL, delegate },
         runningMode: "VIDEO",
         numHands: 2,
       });
+    };
     let rec: Awaited<ReturnType<typeof make>>;
     try {
       rec = await make("GPU");
