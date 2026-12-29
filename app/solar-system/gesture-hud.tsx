@@ -18,7 +18,7 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { BODIES } from "./planets";
+import { bodyById } from "./planets";
 import {
   GESTURE_COMMANDS,
   createState,
@@ -62,7 +62,6 @@ const TOAST_MS = 1100;
 const SMOOTH_POS = 22; // 1/s：光标环向目标靠拢的速率
 const SMOOTH_SIZE = 14;
 
-const BODY_BY_ID = new Map(BODIES.map((b) => [b.id, b]));
 const SPEC_BY_COMMAND = new Map(Object.values(GESTURE_COMMANDS).map((c) => [c.command, c]));
 
 const MODE_LABEL: Record<View["mode"], string> = {
@@ -256,7 +255,7 @@ export function GestureLayer({
             ? 28
             : RING_D;
       el.dataset.mode = visual;
-      const body = target ? BODY_BY_ID.get(target.id) : undefined;
+      const body = target ? bodyById(target.id) : undefined;
       el.style.setProperty("--accent", body?.accent ?? "#67e8f9");
       if (progressRef.current) {
         const p = holding ? hold.progress : 0;
@@ -346,7 +345,7 @@ export function GestureLayer({
           : view.blade
             ? "✋ 侧掌 · 左右挥动取消"
             : view.mode === "hover" && view.target
-            ? `🎯 ${BODY_BY_ID.get(view.target.id)?.name ?? ""}`
+            ? `🎯 ${bodyById(view.target.id)?.name ?? ""}`
             : MODE_LABEL[view.mode],
       );
     };

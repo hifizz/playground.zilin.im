@@ -85,7 +85,7 @@ export function createCameraMotion(camera: THREE.Camera, controls: Limits): Came
   };
 }
 
-/** 供场景的 targets() 使用：把命中球所属天体投影成屏幕圆盘；跳过相机背后与被太阳盘面遮住的 */
+/** 供场景的 targets() 使用：把命中球所属天体投影成屏幕圆盘；跳过相机背后与圆心被更近天体挡住的 */
 export type ProjectedTarget = { id: string; x: number; y: number; r: number };
 
 export function projectTargets(
@@ -110,8 +110,7 @@ export function projectTargets(
       depth,
     });
   }
-  const sun = out.find((t) => t.id === "sun");
   return out
-    .filter((t) => !sun || t === sun || t.depth < sun.depth || Math.hypot(t.x - sun.x, t.y - sun.y) > sun.r)
+    .filter((t) => !out.some((o) => o.depth < t.depth && Math.hypot(t.x - o.x, t.y - o.y) <= o.r))
     .map(({ id, x, y, r }) => ({ id, x, y, r }));
 }
